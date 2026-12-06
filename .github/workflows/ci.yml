@@ -10,7 +10,7 @@ on:
       - main
 
 permissions:
-  content:
+  contents:
     - read
 
 jobs:
