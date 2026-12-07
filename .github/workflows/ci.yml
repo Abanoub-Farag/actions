@@ -2,24 +2,44 @@ name: Backend CI
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
 
   pull_request:
-    branches:
-      - main
+    branches: [main]
 
 permissions:
   contents: read
 
 jobs:
-  quality:
-    name: Code Quality And Tests
+  lint:
+    name: Code Quality
+    runs-on: ubuntu-latest
 
-    runs-on:
-      - ubuntu-latest
     steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
 
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements.txt
+        
+      - name: Install dependency
+        run: python -m pip install -r requirements.txt
+
+      - name: Run lint
+        run: python -m ruff check .
+
+      - name: Check Formatting
+        run: python -m ruff format --check .
+
+  test:
+    name: Run Tests
+    runs-on: ubuntu-latest
+
+    steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
 
@@ -30,16 +50,52 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
 
-      - name: Install Dependency 
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
-
-      - name: Run Lint
-        run: ruff check .
-
-      - name: Check Formatting
-        run: ruff format --check .
+      - name: Install Dependencies
+        run: python -m pip install -r requirements.txt
 
       - name: Run Tests
-        run: python -m pytest -q
+        run: |
+          mkdir -p test-results
+          python -m pytest -q --junitxml=test-results/junit.xml
+
+      - name: Upload Test Repository
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-report 
+          path: test-results/junit.xml
+          if-no-files-found: ignore
+
+  package: 
+    name: Package Application
+    needs: [lint, test]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Create Source Archive
+        run: tar -czf backend-source.tar.gz app requirements.txt
+
+      - name: Upload Package
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-package
+          path: backend-source.tar.gz
+          retention-days: 7
+
+  verify-package:
+    name: Verify Package
+    needs: package
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download Package
+        uses: actions/download-artifact@v8
+        with:
+          name: backend-package
+          path: ./downloaded
+
+      - name: Inspect Package
+        run: tar -tzf downloaded/backend-source.tar.gz
