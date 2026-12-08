@@ -127,6 +127,35 @@ jobs:
           tags: |
             type=sha,prefix=sha-
             type=ref,event=branch
+      
+      - name: Build Image for Smoke Test
+        run: docker build -t backend:ci .
+
+      - name: Start Test Container
+        run: |
+          docker run -d \
+            --name backend-ci \
+            -p 127.0.0.1:8000:8000 \
+            backend:ci
+
+      - name: Run Smoke Test
+        run: |
+          for attempt in $(seq 1 15); do
+            if curl --fail --silent \
+              http://127.0.0.1:8000/health; then
+              echo "Application is healthy"
+              exit 0
+            fi
+
+            sleep 2
+          done
+
+          docker logs backend-ci
+          exit 1
+
+      - name: Cleanup Test Container
+        if: always()
+        run: docker rm -f backend-ci || true
 
       - name: Login to GHCR
         if: github.event_name != 'pull_request'
